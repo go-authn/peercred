@@ -149,7 +149,7 @@ func TestZeroUnixConnRefuses(t *testing.T) {
 // A unix socket with no peer (an unconnected datagram socket) is a socket the
 // kernel cannot name a peer of: the kernel's refusal reaches the caller.
 func TestUnconnectedSocketRefuses(t *testing.T) {
-	pc, err := net.ListenPacket("unixgram", filepath.Join(socketDir(t), "d"))
+	pc, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: filepath.Join(socketDir(t), "d"), Net: "unixgram"})
 	if err != nil {
 		t.Fatal(err)
 	}
