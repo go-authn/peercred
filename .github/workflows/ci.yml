@@ -1,0 +1,118 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: "off"
+  CGO_ENABLED: "0"
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      # Linux (SO_PEERCRED), macOS (LOCAL_PEERCRED + LOCAL_PEERPID) and Windows
+      # (GetNamedPipeClientProcessId + the client's token) each run their own
+      # tests against the real kernel.
+      - run: go vet ./...
+      - name: gofmt
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then
+            echo "::error::these files are not gofmt-clean:"; echo "$unformatted"; exit 1
+          fi
+      - run: go test -count=1 -v ./...
+
+  race:
+    name: race detector
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, check-latest: true, cache: true }
+      - run: go test -race -count=1 ./...
+
+  # The systems nobody here runs a lane for must still compile: FreeBSD has its
+  # own LOCAL_PEERCRED file, the others must refuse (ErrUnsupported).
+  cross:
+    name: build ${{ matrix.goos }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [freebsd, openbsd, netbsd, solaris, illumos, dragonfly]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, check-latest: true, cache: true }
+      - run: GOOS=${{ matrix.goos }} GOARCH=amd64 go vet ./...
+
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, check-latest: true, cache: true }
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  # Parsing is byte-for-byte and integer widths matter in a decoder, so every
+  # architecture the organisation targets runs the suite, the 32-bit ones
+  # included.
+  arches:
+    name: arch ${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64, 386, arm, riscv64, s390x]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, check-latest: true, cache: true }
+      - run: GOARCH=${{ matrix.goarch }} go vet ./...
+      - name: install qemu user-mode emulators
+        if: matrix.goarch != 'amd64' && matrix.goarch != '386'
+        timeout-minutes: 10
+        run: sudo apt-get update && sudo apt-get install -y qemu-user qemu-user-binfmt
+      - name: Test
+        run: |
+          # ⛔ Resolve the emulator and FAIL when there is none: a lane that
+          # reports success for an architecture it never ran is the one outcome
+          # this matrix exists to rule out.
+          qemu_for() {
+            for cand in "qemu-$1-static" "qemu-$1"; do
+              command -v "$cand" >/dev/null 2>&1 && { printf '%s\n' "$cand"; return 0; }
+            done
+            echo "::error::no qemu user emulator for $1" >&2
+            return 1
+          }
+          case "${{ matrix.goarch }}" in
+            amd64) go test -count=1 ./... ;;
+            386) GOARCH=386 go test -count=1 ./... ;;
+            arm64) e="$(qemu_for aarch64)" || exit 1; GOARCH=arm64 go test -count=1 -exec="$e" ./... ;;
+            arm) e="$(qemu_for arm)" || exit 1; GOARCH=arm go test -count=1 -exec="$e" ./... ;;
+            riscv64) e="$(qemu_for riscv64)" || exit 1; GOARCH=riscv64 go test -count=1 -exec="$e" ./... ;;
+            s390x) e="$(qemu_for s390x)" || exit 1; GOARCH=s390x go test -count=1 -exec="$e" ./... ;;
+          esac
