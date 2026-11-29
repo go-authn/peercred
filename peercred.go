@@ -52,22 +52,19 @@ var (
 // Of returns the credentials of the process at the other end of c, which must
 // be a *net.UnixConn (what Accept and Dial return for "unix").
 func Of(c net.Conn) (Cred, error) {
-	uc, ok := c.(*net.UnixConn)
-	if !ok {
-		return Cred{}, fmt.Errorf("%w (%T)", ErrNotUnix, c)
-	}
+	uc, _ := c.(*net.UnixConn) // nil for anything else, and for a typed nil
 	if uc == nil {
-		return Cred{}, fmt.Errorf("%w (nil %T)", ErrNotUnix, c)
-	}
-	rc, err := uc.SyscallConn()
-	if err != nil {
-		return Cred{}, fmt.Errorf("peercred: %w", err)
+		return Cred{}, fmt.Errorf("%w (%T)", ErrNotUnix, c)
 	}
 	var (
 		cred Cred
 		serr error
 	)
-	if err := rc.Control(func(fd uintptr) { cred, serr = ofFD(int(fd)) }); err != nil {
+	rc, err := uc.SyscallConn()
+	if err == nil {
+		err = rc.Control(func(fd uintptr) { cred, serr = ofFD(int(fd)) })
+	}
+	if err != nil {
 		return Cred{}, fmt.Errorf("peercred: %w", err)
 	}
 	if serr != nil {

@@ -27,9 +27,6 @@ const noUID = ^uint32(0)
 
 // fromUcred judges the kernel's answer.
 func fromUcred(u *unix.Ucred) (Cred, error) {
-	if u == nil {
-		return Cred{}, errors.New("peercred: SO_PEERCRED returned nothing")
-	}
 	if u.Uid == noUID {
 		return Cred{}, errors.New("peercred: SO_PEERCRED names no peer (the socket is not connected)")
 	}

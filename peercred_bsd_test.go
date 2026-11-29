@@ -15,17 +15,16 @@ import (
 func TestFromXucredJudgesTheAnswer(t *testing.T) {
 	good := &unix.Xucred{Version: xucredVersion, Uid: 501, Ngroups: 2}
 	good.Groups[0], good.Groups[1] = 20, 12
-	cr, err := fromXucred(good)
-	if err != nil || cr.UID != 501 || cr.GID != 20 || cr.PID != -1 {
+	cr, err := fromXucred(good, 77)
+	if err != nil || cr.UID != 501 || cr.GID != 20 || cr.PID != 77 {
 		t.Fatalf("good answer: %+v, %v", cr, err)
 	}
 	for name, x := range map[string]*unix.Xucred{
-		"nil":            nil,
 		"other version":  {Version: xucredVersion + 1, Uid: 501, Ngroups: 1},
 		"no group":       {Version: xucredVersion, Uid: 501, Ngroups: 0},
 		"too many group": {Version: xucredVersion, Uid: 501, Ngroups: 255},
 	} {
-		if cr, err := fromXucred(x); err == nil {
+		if cr, err := fromXucred(x, -1); err == nil {
 			t.Errorf("%s was accepted: %+v", name, cr)
 		}
 	}

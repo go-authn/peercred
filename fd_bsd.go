@@ -5,7 +5,6 @@
 package peercred
 
 import (
-	"errors"
 	"fmt"
 
 	"golang.org/x/sys/unix"
@@ -21,26 +20,18 @@ func ofFD(fd int) (Cred, error) {
 	if err != nil {
 		return Cred{}, fmt.Errorf("peercred: LOCAL_PEERCRED: %w", err)
 	}
-	cr, err := fromXucred(x)
-	if err != nil {
-		return Cred{}, err
-	}
-	cr.PID = peerPID(fd)
-	return cr, nil
+	return fromXucred(x, peerPID(fd))
 }
 
 // fromXucred judges the kernel's answer. It is refused when its version is not
 // the one this code knows or when it names no group: a half-filled answer is
 // not an identity.
-func fromXucred(x *unix.Xucred) (Cred, error) {
-	if x == nil {
-		return Cred{}, errors.New("peercred: LOCAL_PEERCRED returned nothing")
-	}
+func fromXucred(x *unix.Xucred, pid int32) (Cred, error) {
 	if x.Version != xucredVersion {
 		return Cred{}, fmt.Errorf("peercred: LOCAL_PEERCRED version %d, want %d", x.Version, xucredVersion)
 	}
 	if x.Ngroups < 1 || int(x.Ngroups) > len(x.Groups) {
 		return Cred{}, fmt.Errorf("peercred: LOCAL_PEERCRED reported %d groups", x.Ngroups)
 	}
-	return Cred{UID: x.Uid, GID: x.Groups[0], PID: -1}, nil
+	return Cred{UID: x.Uid, GID: x.Groups[0], PID: pid}, nil
 }

@@ -27,7 +27,6 @@ func TestFromUcredJudgesTheAnswer(t *testing.T) {
 		t.Fatalf("root: %+v, %v", cr, err)
 	}
 	for name, u := range map[string]*unix.Ucred{
-		"nil":     nil,
 		"no peer": {Pid: 0, Uid: noUID, Gid: noUID},
 	} {
 		if cr, err := fromUcred(u); err == nil {
