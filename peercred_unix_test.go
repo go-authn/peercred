@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 )
 
@@ -131,6 +132,33 @@ func TestNotUnixRefuses(t *testing.T) {
 		if err := Require(c, 0); !errors.Is(err, ErrDenied) {
 			t.Errorf("%s: Require %v, want ErrDenied", name, err)
 		}
+	}
+}
+
+// A *net.UnixConn that was never opened has no descriptor to ask.
+func TestZeroUnixConnRefuses(t *testing.T) {
+	_, err := Of(&net.UnixConn{})
+	if err == nil || errors.Is(err, ErrNotUnix) {
+		t.Fatalf("got %v, want the SyscallConn error", err)
+	}
+	if !errors.Is(err, syscall.EINVAL) {
+		t.Fatalf("got %v, want EINVAL", err)
+	}
+}
+
+// A unix socket with no peer (an unconnected datagram socket) is a socket the
+// kernel cannot name a peer of: the kernel's refusal reaches the caller.
+func TestUnconnectedSocketRefuses(t *testing.T) {
+	pc, err := net.ListenPacket("unixgram", filepath.Join(socketDir(t), "d"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	if cr, err := Of(pc); err == nil {
+		t.Fatalf("an unconnected socket was named: %+v", cr)
+	}
+	if err := Require(pc, uint32(os.Geteuid())); !errors.Is(err, ErrDenied) {
+		t.Fatalf("Require: %v, want ErrDenied", err)
 	}
 }
 

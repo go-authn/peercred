@@ -10,7 +10,7 @@ import "golang.org/x/sys/unix"
 // pid is informational, so a failure here never refuses the peer.
 func peerPID(fd int) int32 {
 	p, err := unix.GetsockoptInt(fd, unix.SOL_LOCAL, unix.LOCAL_PEERPID)
-	if err != nil || p <= 0 {
+	if err != nil {
 		return -1
 	}
 	return int32(p)

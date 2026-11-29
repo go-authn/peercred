@@ -53,8 +53,11 @@ var (
 // be a *net.UnixConn (what Accept and Dial return for "unix").
 func Of(c net.Conn) (Cred, error) {
 	uc, ok := c.(*net.UnixConn)
-	if !ok || uc == nil {
+	if !ok {
 		return Cred{}, fmt.Errorf("%w (%T)", ErrNotUnix, c)
+	}
+	if uc == nil {
+		return Cred{}, fmt.Errorf("%w (nil %T)", ErrNotUnix, c)
 	}
 	rc, err := uc.SyscallConn()
 	if err != nil {

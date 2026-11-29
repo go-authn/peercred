@@ -5,6 +5,7 @@
 package peercred
 
 import (
+	"errors"
 	"fmt"
 
 	"golang.org/x/sys/unix"
@@ -17,8 +18,20 @@ func ofFD(fd int) (Cred, error) {
 	if err != nil {
 		return Cred{}, fmt.Errorf("peercred: SO_PEERCRED: %w", err)
 	}
+	return fromUcred(u)
+}
+
+// noUID is (uid_t)-1, what the kernel reports in the uid and gid of a socket
+// that has no peer (it does not fail the call): not an identity, refused.
+const noUID = ^uint32(0)
+
+// fromUcred judges the kernel's answer.
+func fromUcred(u *unix.Ucred) (Cred, error) {
 	if u == nil {
-		return Cred{}, fmt.Errorf("peercred: SO_PEERCRED returned nothing")
+		return Cred{}, errors.New("peercred: SO_PEERCRED returned nothing")
+	}
+	if u.Uid == noUID {
+		return Cred{}, errors.New("peercred: SO_PEERCRED names no peer (the socket is not connected)")
 	}
 	pid := u.Pid
 	if pid <= 0 { // 0: the peer is outside our PID namespace; the uid still holds
